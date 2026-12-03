@@ -48,32 +48,76 @@
       scrollbar-width: none;
     }
     /* Плавное появление и скрытие модальных окон и нижних шторок */
+    @keyframes modalFadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes modalFadeOut {
+      from { opacity: 1; }
+      to { opacity: 0; }
+    }
+    @keyframes sheetSlideUp {
+      from {
+        transform: translate3d(0, 100%, 0);
+        opacity: 0.4;
+      }
+      to {
+        transform: translate3d(0, 0, 0);
+        opacity: 1;
+      }
+    }
+    @keyframes sheetSlideDown {
+      from {
+        transform: translate3d(0, 0, 0);
+        opacity: 1;
+      }
+      to {
+        transform: translate3d(0, 100%, 0);
+        opacity: 0.4;
+      }
+    }
+    @keyframes sheetDesktopIn {
+      from {
+        transform: translate3d(0, 28px, 0) scale(0.96);
+        opacity: 0;
+      }
+      to {
+        transform: translate3d(0, 0, 0) scale(1);
+        opacity: 1;
+      }
+    }
+    @keyframes sheetDesktopOut {
+      from {
+        transform: translate3d(0, 0, 0) scale(1);
+        opacity: 1;
+      }
+      to {
+        transform: translate3d(0, 24px, 0) scale(0.96);
+        opacity: 0;
+      }
+    }
     .modal-backdrop {
-      opacity: 0;
-      transition: opacity 0.45s ease;
+      animation: modalFadeIn 0.35s ease-out both;
       will-change: opacity;
     }
-    .modal-backdrop.is-open {
-      opacity: 1;
+    .modal-backdrop.is-closing {
+      animation: modalFadeOut 0.32s ease-in both;
     }
     .modal-sheet {
-      transform: translateY(100%);
-      opacity: 0;
-      transition: transform 0.52s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.45s ease;
+      animation: sheetSlideUp 0.46s cubic-bezier(0.22, 1, 0.36, 1) both;
       will-change: transform, opacity;
+      -webkit-backface-visibility: hidden;
+      backface-visibility: hidden;
     }
-    .modal-backdrop.is-open .modal-sheet {
-      transform: translateY(0);
-      opacity: 1;
+    .modal-backdrop.is-closing .modal-sheet {
+      animation: sheetSlideDown 0.32s cubic-bezier(0.4, 0, 1, 1) both;
     }
     @media (min-width: 640px) {
       .modal-sheet {
-        transform: translateY(32px) scale(0.96);
-        opacity: 0;
+        animation: sheetDesktopIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
       }
-      .modal-backdrop.is-open .modal-sheet {
-        transform: translateY(0) scale(1);
-        opacity: 1;
+      .modal-backdrop.is-closing .modal-sheet {
+        animation: sheetDesktopOut 0.28s ease-in both;
       }
     }
     /* Краткая подсветка кнопки при нажатии без сдвига экрана */
@@ -704,10 +748,10 @@
         }
 
         backdrop.style.pointerEvents = 'none';
-        backdrop.classList.remove('is-open');
+        backdrop.classList.add('is-closing');
         modalCloseTimer = setTimeout(() => {
           root.innerHTML = '';
-        }, 520);
+        }, 340);
       }
 
       function openModal(innerHtml) {
@@ -726,17 +770,6 @@
         const backdrop = document.getElementById('modal-backdrop');
         backdrop.addEventListener('click', (e) => {
           if (e.target.id === 'modal-backdrop') closeModal();
-        });
-
-        // Принудительно фиксируем начальное положение до запуска перехода
-        void backdrop.offsetHeight;
-
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            if (backdrop && backdrop.isConnected) {
-              backdrop.classList.add('is-open');
-            }
-          });
         });
       }
 
