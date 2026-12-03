@@ -1,0 +1,1718 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Расчёт чистовой фурнитуры — NOVERA</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              100: '#dbeafe',
+              500: '#2563eb',
+              600: '#1d4ed8',
+              700: '#1e40af',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Базовые настройки для мобильного интерфейса */
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+    html, body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      overscroll-behavior-y: none;
+    }
+    /* Скрытие полосы прокрутки в горизонтальных вкладках */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    /* Анимация появления нижней шторки */
+    @keyframes slideUp {
+      from { transform: translateY(100%); }
+      to { transform: translateY(0); }
+    }
+    .animate-slide-up {
+      animation: slideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    /* Стили для печати и сохранения в PDF */
+    @media print {
+      body {
+        background: #ffffff !important;
+        color: #000000 !important;
+      }
+      #app-shell {
+        max-width: 100% !important;
+        box-shadow: none !important;
+        border: none !important;
+        min-height: auto !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .print-only {
+        display: block !important;
+      }
+      .print-break-inside {
+        break-inside: avoid;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th, td {
+        border: 1px solid #cbd5e1 !important;
+        padding: 6px 10px !important;
+        color: #000000 !important;
+      }
+      th {
+        background-color: #f1f5f9 !important;
+        font-weight: 600;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-200 dark:bg-slate-950 text-slate-900 dark:text-slate-100 antialiased min-h-screen flex justify-center">
+
+  <!-- Мобильный контейнер приложения -->
+  <div id="app-shell" class="w-full max-w-[480px] min-h-screen bg-slate-50 dark:bg-slate-900 shadow-xl flex flex-col relative border-x border-slate-200 dark:border-slate-800">
+
+    <!-- Верхняя шапка -->
+    <header id="app-header" class="no-print sticky top-0 z-20 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 py-2.5 flex items-center justify-between gap-2 min-h-[58px]">
+      <!-- Заполняется динамически -->
+    </header>
+
+    <!-- Основная область контента -->
+    <main id="app-main" class="flex-1 overflow-y-auto px-3 py-3 pb-24">
+      <!-- Заполняется динамически -->
+    </main>
+
+    <!-- Нижняя навигация (показывается внутри выбранного объекта) -->
+    <nav id="app-bottom-nav" class="no-print hidden fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[480px] z-20 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-3 py-2 grid grid-cols-2 gap-2 shadow-[0_-4px_12px_rgba(0,0,0,0.05)]">
+      <!-- Заполняется динамически -->
+    </nav>
+
+    <!-- Контейнер для модальных окон и нижних шторок -->
+    <div id="modal-root" class="no-print"></div>
+
+    <!-- Всплывающее уведомление -->
+    <div id="toast" class="no-print fixed bottom-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-200">
+      <div id="toast-text" class="bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-sm font-medium px-4 py-2.5 rounded-xl shadow-lg whitespace-nowrap">
+        Скопировано
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* =========================================================
+         КОНСТАНТЫ И СПРАВОЧНИКИ
+      ========================================================= */
+      const STORAGE_KEY = 'novera_electro_data_v1';
+      const THEME_KEY = 'novera_electro_theme_v1';
+
+      const PRESET_COLORS = [
+        'Белый',
+        'Чёрный матовый',
+        'Графит',
+        'Антрацит',
+        'Слоновая кость',
+        'Алюминий'
+      ];
+
+      const ROOM_TEMPLATES = [
+        'Кухня', 'Гостиная', 'Спальня', 'Коридор',
+        'Прихожая', 'Ванная', 'Санузел', 'Детская',
+        'Кабинет', 'Балкон', 'Гардеробная', 'Котельная'
+      ];
+
+      const MECHANISM_CATEGORIES = [
+        {
+          id: 'sockets',
+          label: 'Розетки',
+          items: [
+            'Розетка 220В',
+            'Розетка с крышкой (IP44)',
+            'Розетка двойная (1 пост)',
+            'Розетка USB / Type-C',
+            'Розетка силовая'
+          ]
+        },
+        {
+          id: 'switches',
+          label: 'Выключатели',
+          items: [
+            'Выключатель 1-кл.',
+            'Выключатель 2-кл.',
+            'Выключатель 3-кл.',
+            'Проходной 1-кл.',
+            'Проходной 2-кл.',
+            'Перекрёстный 1-кл.',
+            'Перекрёстный 2-кл.',
+            'Кнопочный 1-кл.',
+            'Кнопочный 2-кл.',
+            'Диммер'
+          ]
+        },
+        {
+          id: 'lowvoltage',
+          label: 'Слаботочка',
+          items: [
+            'Интернет RJ-45 (1 порт)',
+            'Интернет RJ-45 (2 порта)',
+            'ТВ-розетка',
+            'HDMI-розетка'
+          ]
+        },
+        {
+          id: 'other',
+          label: 'Климат и прочее',
+          items: [
+            'Терморегулятор тёплого пола',
+            'Вывод кабеля',
+            'Заглушка'
+          ]
+        }
+      ];
+
+      /* =========================================================
+         ВЕКТОРНЫЕ ИКОНКИ (INLINE SVG)
+      ========================================================= */
+      const ICONS = {
+        back: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>`,
+        plus: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m-7-7h14"/></svg>`,
+        minus: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14"/></svg>`,
+        plusSm: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m-7-7h14"/></svg>`,
+        trash: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3m-7 0h8"/></svg>`,
+        edit: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>`,
+        close: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>`,
+        sun: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>`,
+        moon: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>`,
+        rooms: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 5a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1V5zm10 0a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zm10-2a1 1 0 011-1h4a1 1 0 011 1v6a1 1 0 01-1 1h-4a1 1 0 01-1-1v-6z"/></svg>`,
+        summary: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>`,
+        copy: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>`,
+        download: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>`,
+        print: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>`,
+        chevronRight: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>`,
+        building: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>`
+      };
+
+      const NOVERA_LOGO_HTML = `
+        <div class="flex flex-col items-center justify-center shrink-0">
+          <div class="w-9 h-9 rounded-lg overflow-hidden bg-slate-950 border border-slate-200 dark:border-slate-700 flex items-center justify-center shadow-sm">
+            <img src="9d665aa0-842b-475d-bb64-0adfcfbae8aa.png" alt="NOVERA" class="w-full h-full object-cover" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
+            <svg style="display:none;" class="w-full h-full" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="noveraMetal" x1="12" y1="12" x2="52" y2="52" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#f1f5f9"/>
+                  <stop offset="45%" stop-color="#94a3b8"/>
+                  <stop offset="100%" stop-color="#475569"/>
+                </linearGradient>
+                <linearGradient id="noveraBlue" x1="38" y1="10" x2="52" y2="26" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#38bdf8"/>
+                  <stop offset="100%" stop-color="#0284c7"/>
+                </linearGradient>
+              </defs>
+              <rect width="64" height="64" fill="#0f1115"/>
+              <path d="M16 50V14L40 31V24L16 14V50Z" fill="url(#noveraMetal)"/>
+              <path d="M16 14L40 31V40L22 27V46L16 51V14Z" fill="url(#noveraMetal)"/>
+              <path d="M24 31L42 44V26L48 21V50L24 37V31Z" fill="url(#noveraMetal)"/>
+              <path d="M40 18L48 11V19L40 26V18Z" fill="url(#noveraBlue)"/>
+            </svg>
+          </div>
+          <span class="text-[8px] font-bold tracking-[0.16em] uppercase text-slate-600 dark:text-slate-300 mt-0.5 leading-none">NOVERA</span>
+        </div>
+      `;
+
+      /* =========================================================
+         СОСТОЯНИЕ ПРИЛОЖЕНИЯ
+      ========================================================= */
+      const state = {
+        projects: [],
+        view: 'projects', // 'projects' | 'rooms' | 'room' | 'summary'
+        currentProjectId: null,
+        currentRoomId: null,
+        summaryMode: 'total', // 'total' | 'byRoom'
+        isDark: false
+      };
+
+      let toastTimer = null;
+
+      /* =========================================================
+         ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
+      ========================================================= */
+      function uid() {
+        return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      }
+
+      function escapeHtml(str) {
+        return String(str == null ? '' : str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function pluralize(n, one, few, many) {
+        const abs = Math.abs(n) % 100;
+        const last = abs % 10;
+        if (abs > 10 && abs < 20) return many;
+        if (last > 1 && last < 5) return few;
+        if (last === 1) return one;
+        return many;
+      }
+
+      function showToast(text) {
+        const el = document.getElementById('toast');
+        const txt = document.getElementById('toast-text');
+        if (!el || !txt) return;
+        txt.textContent = text;
+        el.classList.remove('opacity-0');
+        el.classList.add('opacity-100');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.classList.remove('opacity-100');
+          el.classList.add('opacity-0');
+        }, 2200);
+      }
+
+      /* =========================================================
+         ТЕМА ОФОРМЛЕНИЯ
+      ========================================================= */
+      function initTheme() {
+        try {
+          const saved = localStorage.getItem(THEME_KEY);
+          if (saved === 'dark') {
+            state.isDark = true;
+          } else if (saved === 'light') {
+            state.isDark = false;
+          } else {
+            state.isDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          }
+        } catch (e) {
+          state.isDark = false;
+        }
+        applyTheme();
+      }
+
+      function applyTheme() {
+        document.documentElement.classList.toggle('dark', state.isDark);
+      }
+
+      function toggleTheme() {
+        state.isDark = !state.isDark;
+        applyTheme();
+        try {
+          localStorage.setItem(THEME_KEY, state.isDark ? 'dark' : 'light');
+        } catch (e) {
+          // Игнорируем ограничения хранилища
+        }
+        renderHeader();
+      }
+
+      /* =========================================================
+         ХРАНИЛИЩЕ ДАННЫХ И ДЕМО-ОБЪЕКТ
+      ========================================================= */
+      function createDemoProject() {
+        return {
+          id: uid(),
+          name: 'Пример: 2-комн. квартира',
+          series: 'AtlasDesign',
+          defaultColor: 'Белый',
+          rooms: [
+            {
+              id: uid(),
+              name: 'Кухня',
+              blocks: [
+                {
+                  id: uid(),
+                  posts: ['Розетка 220В', 'Розетка 220В', 'Розетка 220В'],
+                  color: 'Чёрный матовый',
+                  orientation: 'horizontal',
+                  needsFrame: true,
+                  qty: 2,
+                  note: 'Рабочая зона фартука'
+                },
+                {
+                  id: uid(),
+                  posts: ['Выключатель 2-кл.', 'Терморегулятор тёплого пола'],
+                  color: 'Белый',
+                  orientation: 'vertical',
+                  needsFrame: true,
+                  qty: 1,
+                  note: 'У входа'
+                }
+              ]
+            },
+            {
+              id: uid(),
+              name: 'Спальня',
+              blocks: [
+                {
+                  id: uid(),
+                  posts: ['Проходной 1-кл.', 'Розетка 220В', 'Розетка USB / Type-C'],
+                  color: 'Белый',
+                  orientation: 'horizontal',
+                  needsFrame: true,
+                  qty: 2,
+                  note: 'Прикроватные тумбы'
+                }
+              ]
+            },
+            {
+              id: uid(),
+              name: 'Ванная',
+              blocks: [
+                {
+                  id: uid(),
+                  posts: ['Розетка с крышкой (IP44)', 'Розетка с крышкой (IP44)'],
+                  color: 'Белый',
+                  orientation: 'horizontal',
+                  needsFrame: true,
+                  qty: 1,
+                  note: 'У раковины'
+                }
+              ]
+            }
+          ]
+        };
+      }
+
+      function loadData() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+              state.projects = parsed;
+              return;
+            }
+          }
+        } catch (e) {
+          // Если данные повреждены, инициализируем демо-объект
+        }
+        state.projects = [createDemoProject()];
+        saveData();
+      }
+
+      function saveData() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state.projects));
+        } catch (e) {
+          showToast('Не удалось сохранить в память браузера');
+        }
+      }
+
+      /* =========================================================
+         ПОЛУЧЕНИЕ ДАННЫХ И ПОДСЧЁТ СПЕЦИФИКАЦИИ
+      ========================================================= */
+      function getCurrentProject() {
+        return state.projects.find(p => p.id === state.currentProjectId) || null;
+      }
+
+      function getCurrentRoom() {
+        const proj = getCurrentProject();
+        if (!proj) return null;
+        return proj.rooms.find(r => r.id === state.currentRoomId) || null;
+      }
+
+      function getRoomStats(room) {
+        let blocksCount = 0;
+        let postsCount = 0;
+        (room.blocks || []).forEach(b => {
+          const qty = Number(b.qty) || 1;
+          blocksCount += qty;
+          postsCount += (b.posts ? b.posts.length : 0) * qty;
+        });
+        return { blocksCount, postsCount };
+      }
+
+      function getProjectStats(project) {
+        let blocksCount = 0;
+        let postsCount = 0;
+        const rooms = project.rooms || [];
+        rooms.forEach(r => {
+          const rs = getRoomStats(r);
+          blocksCount += rs.blocksCount;
+          postsCount += rs.postsCount;
+        });
+        return {
+          roomsCount: rooms.length,
+          blocksCount,
+          postsCount
+        };
+      }
+
+      function summarizePosts(posts) {
+        if (!posts || posts.length === 0) return 'Нет механизмов';
+        const counts = new Map();
+        posts.forEach(p => counts.set(p, (counts.get(p) || 0) + 1));
+        return Array.from(counts.entries())
+          .map(([name, cnt]) => (cnt > 1 ? `${name} × ${cnt}` : name))
+          .join(' + ');
+      }
+
+      function calculateSpecification(project) {
+        const byColor = new Map();
+
+        function getColorBucket(color) {
+          const key = (color || project.defaultColor || 'Белый').trim();
+          if (!byColor.has(key)) {
+            byColor.set(key, {
+              color: key,
+              mechanisms: new Map(),
+              frames: new Map()
+            });
+          }
+          return byColor.get(key);
+        }
+
+        (project.rooms || []).forEach(room => {
+          (room.blocks || []).forEach(block => {
+            const qty = Number(block.qty) || 1;
+            const posts = block.posts || [];
+            if (posts.length === 0) return;
+
+            const bucket = getColorBucket(block.color);
+
+            posts.forEach(mechName => {
+              bucket.mechanisms.set(mechName, (bucket.mechanisms.get(mechName) || 0) + qty);
+            });
+
+            if (block.needsFrame !== false) {
+              const postCount = posts.length;
+              let frameName = `Рамка ${postCount}-постовая`;
+              if (postCount >= 2 && block.orientation === 'vertical') {
+                frameName += ' (вертикальная)';
+              }
+              bucket.frames.set(frameName, (bucket.frames.get(frameName) || 0) + qty);
+            }
+          });
+        });
+
+        const result = [];
+        byColor.forEach(bucket => {
+          const mechanisms = Array.from(bucket.mechanisms.entries())
+            .map(([name, qty]) => ({ name, qty }))
+            .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+
+          const frames = Array.from(bucket.frames.entries())
+            .map(([name, qty]) => ({ name, qty }))
+            .sort((a, b) => {
+              const numA = parseInt(a.name.replace(/\D+/g, ''), 10) || 0;
+              const numB = parseInt(b.name.replace(/\D+/g, ''), 10) || 0;
+              if (numA !== numB) return numA - numB;
+              return a.name.localeCompare(b.name, 'ru');
+            });
+
+          result.push({
+            color: bucket.color,
+            mechanisms,
+            frames
+          });
+        });
+
+        return result.sort((a, b) => a.color.localeCompare(b.color, 'ru'));
+      }
+
+      /* =========================================================
+         ЭКСПОРТ (ТЕКСТ, EXCEL CSV, ПЕЧАТЬ / PDF)
+      ========================================================= */
+      function copyToClipboard(text) {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.style.position = 'fixed';
+        textarea.style.top = '-9999px';
+        textarea.style.left = '-9999px';
+        document.body.appendChild(textarea);
+        textarea.focus();
+        textarea.select();
+        let ok = false;
+        try {
+          ok = document.execCommand('copy');
+        } catch (e) {
+          ok = false;
+        }
+        document.body.removeChild(textarea);
+        return ok;
+      }
+
+      function buildTextSpecification(project) {
+        const spec = calculateSpecification(project);
+        const lines = [];
+        lines.push('NOVERA — РАСЧЁТ ЧИСТОВОЙ ФУРНИТУРЫ');
+        lines.push(`Объект: ${project.name}`);
+        if (project.series) lines.push(`Серия: ${project.series}`);
+        lines.push(`Дата: ${new Date().toLocaleDateString('ru-RU')}`);
+        lines.push('');
+
+        if (spec.length === 0) {
+          lines.push('Позиции не добавлены.');
+          return lines.join('\n');
+        }
+
+        spec.forEach(group => {
+          lines.push(`=== ЦВЕТ: ${group.color.toUpperCase()} ===`);
+          if (group.mechanisms.length > 0) {
+            lines.push('Механизмы:');
+            group.mechanisms.forEach(m => lines.push(`  - ${m.name}: ${m.qty} шт.`));
+          }
+          if (group.frames.length > 0) {
+            lines.push('Рамки:');
+            group.frames.forEach(f => lines.push(`  - ${f.name}: ${f.qty} шт.`));
+          }
+          lines.push('');
+        });
+
+        return lines.join('\n').trim();
+      }
+
+      function copySpecificationText() {
+        const project = getCurrentProject();
+        if (!project) return;
+        const text = buildTextSpecification(project);
+        if (copyToClipboard(text)) {
+          showToast('Спецификация скопирована');
+        } else {
+          showToast('Не удалось скопировать текст');
+        }
+      }
+
+      function downloadCsvSpec() {
+        const project = getCurrentProject();
+        if (!project) return;
+        const spec = calculateSpecification(project);
+        const rows = [];
+
+        rows.push(['Объект', project.name]);
+        if (project.series) rows.push(['Серия', project.series]);
+        rows.push(['Дата', new Date().toLocaleDateString('ru-RU')]);
+        rows.push([]);
+        rows.push(['Цвет', 'Категория', 'Наименование', 'Количество', 'Ед. изм.']);
+
+        spec.forEach(group => {
+          group.mechanisms.forEach(m => {
+            rows.push([group.color, 'Механизмы', m.name, m.qty, 'шт.']);
+          });
+          group.frames.forEach(f => {
+            rows.push([group.color, 'Рамки', f.name, f.qty, 'шт.']);
+          });
+        });
+
+        const csvContent = '\uFEFF' + rows
+          .map(r => r.map(cell => `"${String(cell == null ? '' : cell).replace(/"/g, '""')}"`).join(';'))
+          .join('\r\n');
+
+        try {
+          const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          const safeName = (project.name || 'spec').replace(/[^a-zA-Zа-яА-Я0-9_-]+/g, '_');
+          a.href = url;
+          a.download = `NOVERA_${safeName}.csv`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showToast('Файл Excel (CSV) скачан');
+        } catch (e) {
+          showToast('Ошибка при выгрузке файла');
+        }
+      }
+
+      function printSpec() {
+        try {
+          window.print();
+        } catch (e) {
+          showToast('Печать недоступна в этом окне');
+        }
+      }
+
+      /* =========================================================
+         МОДАЛЬНЫЕ ОКНА И НИЖНИЕ ШТОРКИ
+      ========================================================= */
+      function closeModal() {
+        const root = document.getElementById('modal-root');
+        if (root) root.innerHTML = '';
+      }
+
+      function openModal(innerHtml) {
+        const root = document.getElementById('modal-root');
+        if (!root) return;
+        root.innerHTML = `
+          <div id="modal-backdrop" class="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-[1px] flex items-end sm:items-center justify-center">
+            <div class="w-full max-w-[480px] max-h-[92vh] bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-slide-up border-t sm:border border-slate-200 dark:border-slate-800">
+              ${innerHtml}
+            </div>
+          </div>
+        `;
+        document.getElementById('modal-backdrop').addEventListener('click', (e) => {
+          if (e.target.id === 'modal-backdrop') closeModal();
+        });
+      }
+
+      function openConfirmModal(title, message, onConfirm) {
+        openModal(`
+          <div class="p-5">
+            <h3 class="text-base font-bold text-slate-900 dark:text-white">${escapeHtml(title)}</h3>
+            <p class="text-sm text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed">${escapeHtml(message)}</p>
+            <div class="grid grid-cols-2 gap-2.5 mt-5">
+              <button id="confirm-cancel" type="button" class="min-h-[44px] rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold text-sm">
+                Отмена
+              </button>
+              <button id="confirm-ok" type="button" class="min-h-[44px] rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-sm">
+                Удалить
+              </button>
+            </div>
+          </div>
+        `);
+        document.getElementById('confirm-cancel').addEventListener('click', closeModal);
+        document.getElementById('confirm-ok').addEventListener('click', () => {
+          closeModal();
+          onConfirm();
+        });
+      }
+
+      function openProjectModal(projectId) {
+        const existing = projectId ? state.projects.find(p => p.id === projectId) : null;
+        const nameVal = existing ? existing.name : '';
+        const seriesVal = existing ? (existing.series || '') : '';
+        const colorVal = existing ? (existing.defaultColor || 'Белый') : 'Белый';
+
+        openModal(`
+          <div class="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+            <h3 class="text-base font-bold">${existing ? 'Редактировать объект' : 'Новый объект'}</h3>
+            <button id="modal-close-btn" type="button" aria-label="Закрыть" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300">
+              ${ICONS.close}
+            </button>
+          </div>
+          <form id="project-form" class="p-4 space-y-4 overflow-y-auto">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Название объекта *</label>
+              <input id="proj-name" type="text" required placeholder="Например: ЖК Солнечный, кв. 42" value="${escapeHtml(nameVal)}" class="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Серия фурнитуры (необязательно)</label>
+              <input id="proj-series" type="text" placeholder="Например: AtlasDesign, Werkel, Legrand" value="${escapeHtml(seriesVal)}" class="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Основной цвет на объекте</label>
+              <input id="proj-color" type="text" value="${escapeHtml(colorVal)}" placeholder="Цвет" class="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 mb-2">
+              <div class="flex flex-wrap gap-1.5">
+                ${PRESET_COLORS.map(c => `
+                  <button type="button" data-pick-color="${escapeHtml(c)}" class="pick-color-chip px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700">
+                    ${escapeHtml(c)}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+            <button type="submit" class="w-full min-h-[48px] rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm shadow-sm">
+              ${existing ? 'Сохранить изменения' : 'Создать объект'}
+            </button>
+          </form>
+        `);
+
+        document.getElementById('modal-close-btn').addEventListener('click', closeModal);
+        document.querySelectorAll('.pick-color-chip').forEach(btn => {
+          btn.addEventListener('click', () => {
+            document.getElementById('proj-color').value = btn.dataset.pickColor;
+          });
+        });
+
+        document.getElementById('project-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const name = document.getElementById('proj-name').value.trim();
+          const series = document.getElementById('proj-series').value.trim();
+          const defaultColor = document.getElementById('proj-color').value.trim() || 'Белый';
+          if (!name) return;
+
+          if (existing) {
+            existing.name = name;
+            existing.series = series;
+            existing.defaultColor = defaultColor;
+            showToast('Объект обновлён');
+          } else {
+            const newProj = {
+              id: uid(),
+              name,
+              series,
+              defaultColor,
+              rooms: []
+            };
+            state.projects.unshift(newProj);
+            state.currentProjectId = newProj.id;
+            state.view = 'rooms';
+            showToast('Объект создан');
+          }
+          saveData();
+          closeModal();
+          render();
+        });
+      }
+
+      function openRoomModal(roomId) {
+        const project = getCurrentProject();
+        if (!project) return;
+        const existing = roomId ? project.rooms.find(r => r.id === roomId) : null;
+        const nameVal = existing ? existing.name : '';
+
+        openModal(`
+          <div class="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+            <h3 class="text-base font-bold">${existing ? 'Переименовать помещение' : 'Добавить помещение'}</h3>
+            <button id="modal-close-btn" type="button" aria-label="Закрыть" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300">
+              ${ICONS.close}
+            </button>
+          </div>
+          <form id="room-form" class="p-4 space-y-4 overflow-y-auto">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Название помещения *</label>
+              <input id="room-name" type="text" required placeholder="Например: Кухня или Спальня 2" value="${escapeHtml(nameVal)}" class="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+            </div>
+            <div>
+              <div class="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">Быстрый выбор:</div>
+              <div class="grid grid-cols-3 gap-1.5">
+                ${ROOM_TEMPLATES.map(t => `
+                  <button type="button" data-tpl="${escapeHtml(t)}" class="room-tpl-btn min-h-[38px] px-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 truncate">
+                    ${escapeHtml(t)}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+            <button type="submit" class="w-full min-h-[48px] rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm shadow-sm">
+              ${existing ? 'Сохранить' : 'Добавить помещение'}
+            </button>
+          </form>
+        `);
+
+        document.getElementById('modal-close-btn').addEventListener('click', closeModal);
+        document.querySelectorAll('.room-tpl-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            document.getElementById('room-name').value = btn.dataset.tpl;
+          });
+        });
+
+        document.getElementById('room-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const name = document.getElementById('room-name').value.trim();
+          if (!name) return;
+
+          if (existing) {
+            existing.name = name;
+            showToast('Помещение переименовано');
+          } else {
+            const newRoom = {
+              id: uid(),
+              name,
+              blocks: []
+            };
+            project.rooms.push(newRoom);
+            state.currentRoomId = newRoom.id;
+            state.view = 'room';
+            showToast('Помещение добавлено');
+          }
+          saveData();
+          closeModal();
+          render();
+        });
+      }
+
+      function openBlockModal(blockId) {
+        const project = getCurrentProject();
+        const room = getCurrentRoom();
+        if (!project || !room) return;
+
+        const existing = blockId ? room.blocks.find(b => b.id === blockId) : null;
+        const draft = {
+          posts: existing ? [...existing.posts] : [],
+          color: existing ? existing.color : (project.defaultColor || 'Белый'),
+          orientation: existing ? (existing.orientation || 'horizontal') : 'horizontal',
+          needsFrame: existing ? (existing.needsFrame !== false) : true,
+          qty: existing ? (Number(existing.qty) || 1) : 1,
+          note: existing ? (existing.note || '') : '',
+          activeCat: MECHANISM_CATEGORIES[0].id
+        };
+
+        function renderBlockModalContent() {
+          const activeCategory = MECHANISM_CATEGORIES.find(c => c.id === draft.activeCat) || MECHANISM_CATEGORIES[0];
+          const postCount = draft.posts.length;
+          const framePreview = !draft.needsFrame
+            ? 'Без общей рамки'
+            : (postCount === 0
+                ? 'Выберите механизмы'
+                : (postCount >= 2 && draft.orientation === 'vertical'
+                    ? `Рамка ${postCount}-постовая (верт.)`
+                    : `Рамка ${postCount}-постовая`));
+
+          openModal(`
+            <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+              <div>
+                <h3 class="text-base font-bold">${existing ? 'Редактировать блок' : 'Конструктор блока'}</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(framePreview)}</p>
+              </div>
+              <button id="modal-close-btn" type="button" aria-label="Закрыть" class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300">
+                ${ICONS.close}
+              </button>
+            </div>
+
+            <div class="p-4 space-y-4 overflow-y-auto flex-1">
+
+              <!-- Собранные посты -->
+              <div>
+                <div class="flex items-center justify-between mb-1.5">
+                  <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Состав блока (${postCount} ${pluralize(postCount, 'пост', 'поста', 'постов')})</span>
+                  ${postCount > 0 ? `<button id="btn-clear-posts" type="button" class="text-xs font-semibold text-red-600 dark:text-red-400">Очистить</button>` : ''}
+                </div>
+                <div class="min-h-[52px] p-2 rounded-2xl bg-slate-100 dark:bg-slate-800/80 border border-dashed border-slate-300 dark:border-slate-700 flex flex-wrap gap-1.5 items-center">
+                  ${postCount === 0 ? `
+                    <span class="text-xs text-slate-400 dark:text-slate-500 px-1.5">Нажимайте на механизмы ниже, чтобы добавить посты в блок</span>
+                  ` : draft.posts.map((p, idx) => `
+                    <button type="button" data-rm-post="${idx}" class="rm-post-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 text-xs font-semibold text-slate-800 dark:text-slate-100 shadow-sm">
+                      <span class="w-4 h-4 rounded-full bg-brand-100 dark:bg-brand-700/50 text-brand-700 dark:text-brand-100 text-[10px] font-bold flex items-center justify-center">${idx + 1}</span>
+                      <span>${escapeHtml(p)}</span>
+                      <span class="text-slate-400 text-sm leading-none">&times;</span>
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+
+              <!-- Категории механизмов -->
+              <div>
+                <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1 mb-2">
+                  ${MECHANISM_CATEGORIES.map(cat => `
+                    <button type="button" data-cat="${cat.id}" class="cat-tab-btn shrink-0 px-3 py-2 rounded-xl text-xs font-semibold transition-colors ${cat.id === draft.activeCat ? 'bg-brand-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'}">
+                      ${escapeHtml(cat.label)}
+                    </button>
+                  `).join('')}
+                </div>
+
+                <div class="grid grid-cols-2 gap-1.5">
+                  ${activeCategory.items.map(item => `
+                    <button type="button" data-add-mech="${escapeHtml(item)}" class="add-mech-btn min-h-[42px] px-2.5 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-brand-500 text-left text-xs font-medium text-slate-800 dark:text-slate-100 shadow-sm active:scale-[0.98] transition-transform">
+                      + ${escapeHtml(item)}
+                    </button>
+                  `).join('')}
+                </div>
+
+                <!-- Добавить свой механизм -->
+                <div class="flex gap-1.5 mt-2">
+                  <input id="custom-mech-input" type="text" placeholder="Свой механизм..." class="flex-1 min-h-[40px] px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500">
+                  <button id="btn-add-custom-mech" type="button" class="px-3.5 min-h-[40px] rounded-xl bg-slate-800 dark:bg-slate-700 text-white text-xs font-semibold shrink-0">
+                    Добавить
+                  </button>
+                </div>
+              </div>
+
+              <!-- Параметры блока -->
+              <div class="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Цвет блока</label>
+                  <input id="block-color" type="text" value="${escapeHtml(draft.color)}" class="w-full min-h-[40px] px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500 mb-1.5">
+                  <div class="flex flex-wrap gap-1">
+                    ${PRESET_COLORS.map(c => `
+                      <button type="button" data-block-color="${escapeHtml(c)}" class="block-color-chip px-2 py-1 rounded-lg text-[11px] font-medium border ${draft.color === c ? 'bg-brand-50 dark:bg-brand-700/30 border-brand-500 text-brand-700 dark:text-brand-100' : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'}">
+                        ${escapeHtml(c)}
+                      </button>
+                    `).join('')}
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                  <label class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 cursor-pointer">
+                    <input id="block-needs-frame" type="checkbox" ${draft.needsFrame ? 'checked' : ''} class="w-4 h-4 rounded text-brand-600">
+                    <span class="text-xs font-semibold">Нужна рамка</span>
+                  </label>
+
+                  <div class="flex items-center justify-between p-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                    <button id="draft-qty-dec" type="button" class="w-8 h-8 rounded-lg bg-white dark:bg-slate-700 flex items-center justify-center shadow-sm">${ICONS.minus}</button>
+                    <span class="text-xs font-bold">${draft.qty} шт.</span>
+                    <button id="draft-qty-inc" type="button" class="w-8 h-8 rounded-lg bg-white dark:bg-slate-700 flex items-center justify-center shadow-sm">${ICONS.plusSm}</button>
+                  </div>
+                </div>
+
+                ${draft.needsFrame && postCount >= 2 ? `
+                  <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+                    <button id="orient-h" type="button" class="min-h-[36px] rounded-lg text-xs font-semibold ${draft.orientation === 'horizontal' ? 'bg-white dark:bg-slate-700 shadow-sm text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400'}">
+                      Горизонтальная
+                    </button>
+                    <button id="orient-v" type="button" class="min-h-[36px] rounded-lg text-xs font-semibold ${draft.orientation === 'vertical' ? 'bg-white dark:bg-slate-700 shadow-sm text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400'}">
+                      Вертикальная
+                    </button>
+                  </div>
+                ` : ''}
+
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Пометка (необязательно)</label>
+                  <input id="block-note" type="text" placeholder="Например: У двери, над тумбой, за ТВ" value="${escapeHtml(draft.note)}" class="w-full min-h-[40px] px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500">
+                </div>
+              </div>
+            </div>
+
+            <div class="p-3 border-t border-slate-200 dark:border-slate-800 shrink-0 bg-white dark:bg-slate-900">
+              <button id="btn-save-block" type="button" ${postCount === 0 ? 'disabled' : ''} class="w-full min-h-[48px] rounded-xl font-semibold text-sm shadow-sm transition-colors ${postCount === 0 ? 'bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed' : 'bg-brand-600 hover:bg-brand-700 text-white'}">
+                ${existing ? 'Сохранить блок' : 'Добавить блок в помещение'}
+              </button>
+            </div>
+          `);
+
+          function syncInputs() {
+            const colorEl = document.getElementById('block-color');
+            const noteEl = document.getElementById('block-note');
+            if (colorEl) draft.color = colorEl.value;
+            if (noteEl) draft.note = noteEl.value;
+          }
+
+          document.getElementById('modal-close-btn').addEventListener('click', closeModal);
+
+          document.getElementById('btn-clear-posts')?.addEventListener('click', () => {
+            syncInputs();
+            draft.posts = [];
+            renderBlockModalContent();
+          });
+
+          document.querySelectorAll('.rm-post-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+              syncInputs();
+              const idx = Number(btn.dataset.rmPost);
+              draft.posts.splice(idx, 1);
+              renderBlockModalContent();
+            });
+          });
+
+          document.querySelectorAll('.cat-tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+              syncInputs();
+              draft.activeCat = btn.dataset.cat;
+              renderBlockModalContent();
+            });
+          });
+
+          document.querySelectorAll('.add-mech-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+              syncInputs();
+              if (draft.posts.length >= 6) {
+                showToast('Максимум 6 постов в одном блоке');
+                return;
+              }
+              draft.posts.push(btn.dataset.addMech);
+              renderBlockModalContent();
+            });
+          });
+
+          document.getElementById('btn-add-custom-mech').addEventListener('click', () => {
+            syncInputs();
+            const inp = document.getElementById('custom-mech-input');
+            const val = inp ? inp.value.trim() : '';
+            if (!val) return;
+            if (draft.posts.length >= 6) {
+              showToast('Максимум 6 постов в одном блоке');
+              return;
+            }
+            draft.posts.push(val);
+            renderBlockModalContent();
+          });
+
+          document.querySelectorAll('.block-color-chip').forEach(btn => {
+            btn.addEventListener('click', () => {
+              syncInputs();
+              draft.color = btn.dataset.blockColor;
+              renderBlockModalContent();
+            });
+          });
+
+          document.getElementById('block-needs-frame').addEventListener('change', (e) => {
+            syncInputs();
+            draft.needsFrame = e.target.checked;
+            renderBlockModalContent();
+          });
+
+          document.getElementById('draft-qty-dec').addEventListener('click', () => {
+            syncInputs();
+            if (draft.qty > 1) {
+              draft.qty -= 1;
+              renderBlockModalContent();
+            }
+          });
+
+          document.getElementById('draft-qty-inc').addEventListener('click', () => {
+            syncInputs();
+            draft.qty += 1;
+            renderBlockModalContent();
+          });
+
+          document.getElementById('orient-h')?.addEventListener('click', () => {
+            syncInputs();
+            draft.orientation = 'horizontal';
+            renderBlockModalContent();
+          });
+
+          document.getElementById('orient-v')?.addEventListener('click', () => {
+            syncInputs();
+            draft.orientation = 'vertical';
+            renderBlockModalContent();
+          });
+
+          document.getElementById('btn-save-block').addEventListener('click', () => {
+            syncInputs();
+            if (draft.posts.length === 0) return;
+
+            const blockData = {
+              id: existing ? existing.id : uid(),
+              posts: [...draft.posts],
+              color: (draft.color || project.defaultColor || 'Белый').trim(),
+              orientation: draft.posts.length >= 2 ? draft.orientation : 'horizontal',
+              needsFrame: draft.needsFrame,
+              qty: draft.qty,
+              note: draft.note.trim()
+            };
+
+            if (existing) {
+              const idx = room.blocks.findIndex(b => b.id === existing.id);
+              if (idx !== -1) room.blocks[idx] = blockData;
+              showToast('Блок обновлён');
+            } else {
+              room.blocks.push(blockData);
+              showToast('Блок добавлен');
+            }
+
+            saveData();
+            closeModal();
+            render();
+          });
+        }
+
+        renderBlockModalContent();
+      }
+
+      /* =========================================================
+         ОТРИСОВКА ШАПКИ И НАВИГАЦИИ
+      ========================================================= */
+      function renderHeader() {
+        const header = document.getElementById('app-header');
+        const project = getCurrentProject();
+        const room = getCurrentRoom();
+
+        const themeBtn = `
+          <button id="btn-theme" aria-label="Сменить тему" class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-700 dark:text-slate-200 shrink-0">
+            ${state.isDark ? ICONS.sun : ICONS.moon}
+          </button>
+        `;
+
+        if (state.view === 'projects') {
+          header.innerHTML = `
+            ${NOVERA_LOGO_HTML}
+            <div class="flex items-center justify-center text-center min-w-0 flex-1 px-1">
+              <h1 class="text-[15px] font-bold leading-tight text-slate-900 dark:text-white">Расчёт чистовой фурнитуры</h1>
+            </div>
+            ${themeBtn}
+          `;
+        } else if (state.view === 'rooms' || state.view === 'summary') {
+          header.innerHTML = `
+            <button id="btn-back" aria-label="Назад к объектам" class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-700 dark:text-slate-200 shrink-0">
+              ${ICONS.back}
+            </button>
+            <div class="min-w-0 flex-1 text-center">
+              <h1 class="text-sm font-bold truncate">${escapeHtml(project ? project.name : '')}</h1>
+              <p class="text-xs text-slate-500 dark:text-slate-400 truncate">${escapeHtml(project && project.series ? project.series : (state.view === 'summary' ? 'Спецификация' : 'Помещения'))}</p>
+            </div>
+            ${themeBtn}
+          `;
+        } else if (state.view === 'room') {
+          header.innerHTML = `
+            <button id="btn-back" aria-label="Назад к помещениям" class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-700 dark:text-slate-200 shrink-0">
+              ${ICONS.back}
+            </button>
+            <div class="min-w-0 flex-1 text-center">
+              <h1 class="text-sm font-bold truncate">${escapeHtml(room ? room.name : '')}</h1>
+              <p class="text-xs text-slate-500 dark:text-slate-400 truncate">${escapeHtml(project ? project.name : '')}</p>
+            </div>
+            ${themeBtn}
+          `;
+        }
+
+        document.getElementById('btn-theme')?.addEventListener('click', toggleTheme);
+        document.getElementById('btn-back')?.addEventListener('click', () => {
+          if (state.view === 'room') {
+            state.view = 'rooms';
+            state.currentRoomId = null;
+          } else {
+            state.view = 'projects';
+            state.currentProjectId = null;
+            state.currentRoomId = null;
+          }
+          render();
+        });
+      }
+
+      function renderBottomNav() {
+        const nav = document.getElementById('app-bottom-nav');
+        if (state.view === 'projects' || !state.currentProjectId) {
+          nav.classList.add('hidden');
+          return;
+        }
+        nav.classList.remove('hidden');
+
+        const isRoomsActive = state.view === 'rooms' || state.view === 'room';
+        const isSummaryActive = state.view === 'summary';
+
+        nav.innerHTML = `
+          <button id="nav-rooms" class="min-h-[46px] rounded-xl flex items-center justify-center gap-2 text-xs font-semibold transition-colors ${isRoomsActive ? 'bg-brand-600 text-white shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}">
+            ${ICONS.rooms}
+            <span>Помещения</span>
+          </button>
+          <button id="nav-summary" class="min-h-[46px] rounded-xl flex items-center justify-center gap-2 text-xs font-semibold transition-colors ${isSummaryActive ? 'bg-brand-600 text-white shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}">
+            ${ICONS.summary}
+            <span>Спецификация</span>
+          </button>
+        `;
+
+        document.getElementById('nav-rooms').addEventListener('click', () => {
+          state.view = 'rooms';
+          state.currentRoomId = null;
+          render();
+        });
+        document.getElementById('nav-summary').addEventListener('click', () => {
+          state.view = 'summary';
+          state.currentRoomId = null;
+          render();
+        });
+      }
+
+      /* =========================================================
+         ЭКРАН 1: СПИСОК ОБЪЕКТОВ
+      ========================================================= */
+      function renderProjectsView() {
+        const main = document.getElementById('app-main');
+
+        main.innerHTML = `
+          <div class="space-y-3">
+            <button id="btn-new-project" class="w-full min-h-[50px] rounded-2xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-sm">
+              ${ICONS.plus}
+              <span>Новый объект</span>
+            </button>
+
+            ${state.projects.length === 0 ? `
+              <div class="text-center py-12 px-4 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700">
+                <p class="text-base font-semibold mb-1">Объектов пока нет</p>
+                <p class="text-sm text-slate-500 dark:text-slate-400">Создайте первый объект, чтобы начать подсчёт розеток, выключателей и рамок.</p>
+              </div>
+            ` : `
+              <div class="space-y-2.5">
+                ${state.projects.map(p => {
+                  const st = getProjectStats(p);
+                  return `
+                    <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 p-3.5 shadow-sm">
+                      <div class="flex items-start justify-between gap-2">
+                        <button type="button" data-open-proj="${p.id}" class="open-proj-btn flex-1 text-left min-w-0">
+                          <div class="flex items-center gap-2">
+                            <span class="text-brand-600 dark:text-brand-500 shrink-0">${ICONS.building}</span>
+                            <h2 class="text-base font-bold text-slate-900 dark:text-white truncate">${escapeHtml(p.name)}</h2>
+                          </div>
+                          ${p.series ? `<div class="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">${escapeHtml(p.series)} · ${escapeHtml(p.defaultColor || 'Белый')}</div>` : `<div class="text-xs text-slate-500 dark:text-slate-400 mt-1">Цвет по умолч.: ${escapeHtml(p.defaultColor || 'Белый')}</div>`}
+                          <div class="flex flex-wrap gap-1.5 mt-2.5">
+                            <span class="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200">
+                              ${st.roomsCount} ${pluralize(st.roomsCount, 'помещение', 'помещения', 'помещений')}
+                            </span>
+                            <span class="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200">
+                              ${st.blocksCount} ${pluralize(st.blocksCount, 'блок', 'блока', 'блоков')}
+                            </span>
+                            <span class="px-2 py-0.5 rounded-lg bg-brand-50 dark:bg-brand-700/30 text-xs font-semibold text-brand-700 dark:text-brand-100">
+                              ${st.postsCount} ${pluralize(st.postsCount, 'пост', 'поста', 'постов')}
+                            </span>
+                          </div>
+                        </button>
+                        <div class="flex flex-col gap-1.5 shrink-0">
+                          <button type="button" data-edit-proj="${p.id}" aria-label="Редактировать" class="edit-proj-btn w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300">
+                            ${ICONS.edit}
+                          </button>
+                          <button type="button" data-del-proj="${p.id}" aria-label="Удалить" class="del-proj-btn w-9 h-9 rounded-xl bg-red-50 dark:bg-red-900/30 flex items-center justify-center text-red-600 dark:text-red-400">
+                            ${ICONS.trash}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+        `;
+
+        document.getElementById('btn-new-project').addEventListener('click', () => openProjectModal(null));
+
+        document.querySelectorAll('.open-proj-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.currentProjectId = btn.dataset.openProj;
+            state.view = 'rooms';
+            render();
+          });
+        });
+
+        document.querySelectorAll('.edit-proj-btn').forEach(btn => {
+          btn.addEventListener('click', () => openProjectModal(btn.dataset.editProj));
+        });
+
+        document.querySelectorAll('.del-proj-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const proj = state.projects.find(p => p.id === btn.dataset.delProj);
+            if (!proj) return;
+            openConfirmModal(
+              'Удалить объект?',
+              `Объект «${proj.name}» и все его помещения будут удалены без возможности восстановления.`,
+              () => {
+                state.projects = state.projects.filter(p => p.id !== proj.id);
+                saveData();
+                render();
+                showToast('Объект удалён');
+              }
+            );
+          });
+        });
+      }
+
+      /* =========================================================
+         ЭКРАН 2: ПОМЕЩЕНИЯ ОБЪЕКТА
+      ========================================================= */
+      function renderRoomsView() {
+        const project = getCurrentProject();
+        if (!project) {
+          state.view = 'projects';
+          render();
+          return;
+        }
+
+        const main = document.getElementById('app-main');
+        const st = getProjectStats(project);
+
+        main.innerHTML = `
+          <div class="space-y-3">
+            <!-- Сводная карточка объекта -->
+            <div class="grid grid-cols-3 gap-2">
+              <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 p-2.5 text-center">
+                <div class="text-lg font-bold text-slate-900 dark:text-white">${st.roomsCount}</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">Помещений</div>
+              </div>
+              <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 p-2.5 text-center">
+                <div class="text-lg font-bold text-slate-900 dark:text-white">${st.blocksCount}</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">Блоков</div>
+              </div>
+              <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 p-2.5 text-center">
+                <div class="text-lg font-bold text-brand-600 dark:text-brand-500">${st.postsCount}</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">Постов</div>
+              </div>
+            </div>
+
+            <button id="btn-add-room" class="w-full min-h-[48px] rounded-2xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-sm">
+              ${ICONS.plus}
+              <span>Добавить помещение</span>
+            </button>
+
+            ${project.rooms.length === 0 ? `
+              <div class="text-center py-10 px-4 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700">
+                <p class="text-base font-semibold mb-1">Помещения не добавлены</p>
+                <p class="text-sm text-slate-500 dark:text-slate-400">Добавьте комнаты объекта, чтобы расставить в них блоки розеток и выключателей.</p>
+              </div>
+            ` : `
+              <div class="space-y-2">
+                ${project.rooms.map(room => {
+                  const rs = getRoomStats(room);
+                  return `
+                    <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 p-3 flex items-center justify-between gap-2 shadow-sm">
+                      <button type="button" data-open-room="${room.id}" class="open-room-btn flex-1 text-left min-w-0 py-0.5">
+                        <div class="text-base font-bold text-slate-900 dark:text-white truncate">${escapeHtml(room.name)}</div>
+                        <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                          ${rs.blocksCount} ${pluralize(rs.blocksCount, 'блок', 'блока', 'блоков')} · ${rs.postsCount} ${pluralize(rs.postsCount, 'пост', 'поста', 'постов')}
+                        </div>
+                      </button>
+                      <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" data-edit-room="${room.id}" aria-label="Переименовать" class="edit-room-btn w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300">
+                          ${ICONS.edit}
+                        </button>
+                        <button type="button" data-del-room="${room.id}" aria-label="Удалить" class="del-room-btn w-9 h-9 rounded-xl bg-red-50 dark:bg-red-900/30 flex items-center justify-center text-red-600 dark:text-red-400">
+                          ${ICONS.trash}
+                        </button>
+                        <button type="button" data-open-room="${room.id}" aria-label="Открыть" class="open-room-btn w-8 h-9 flex items-center justify-center text-slate-400">
+                          ${ICONS.chevronRight}
+                        </button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+        `;
+
+        document.getElementById('btn-add-room').addEventListener('click', () => openRoomModal(null));
+
+        document.querySelectorAll('.open-room-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.currentRoomId = btn.dataset.openRoom;
+            state.view = 'room';
+            render();
+          });
+        });
+
+        document.querySelectorAll('.edit-room-btn').forEach(btn => {
+          btn.addEventListener('click', () => openRoomModal(btn.dataset.editRoom));
+        });
+
+        document.querySelectorAll('.del-room-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const room = project.rooms.find(r => r.id === btn.dataset.delRoom);
+            if (!room) return;
+            openConfirmModal(
+              'Удалить помещение?',
+              `Помещение «${room.name}» и все блоки в нём будут удалены.`,
+              () => {
+                project.rooms = project.rooms.filter(r => r.id !== room.id);
+                saveData();
+                render();
+                showToast('Помещение удалено');
+              }
+            );
+          });
+        });
+      }
+
+      /* =========================================================
+         ЭКРАН 3: БЛОКИ ВНУТРИ ПОМЕЩЕНИЯ
+      ========================================================= */
+      function renderRoomView() {
+        const room = getCurrentRoom();
+        if (!room) {
+          state.view = 'rooms';
+          render();
+          return;
+        }
+
+        const main = document.getElementById('app-main');
+
+        main.innerHTML = `
+          <div class="space-y-3">
+            <button id="btn-add-block" class="w-full min-h-[50px] rounded-2xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-sm">
+              ${ICONS.plus}
+              <span>Добавить блок механизмов</span>
+            </button>
+
+            ${room.blocks.length === 0 ? `
+              <div class="text-center py-10 px-4 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700">
+                <p class="text-base font-semibold mb-1">В помещении пока нет блоков</p>
+                <p class="text-sm text-slate-500 dark:text-slate-400">Нажмите «Добавить блок механизмов», чтобы собрать розетки, выключатели и рамки.</p>
+              </div>
+            ` : `
+              <div class="space-y-2.5">
+                ${room.blocks.map(b => {
+                  const postCount = b.posts.length;
+                  const frameBadge = b.needsFrame === false
+                    ? 'Без рамки'
+                    : (postCount >= 2 && b.orientation === 'vertical'
+                        ? `Рамка ${postCount}-пост. (верт.)`
+                        : `Рамка ${postCount}-пост.`);
+                  return `
+                    <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 p-3.5 shadow-sm">
+                      <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0 flex-1">
+                          <div class="flex flex-wrap items-center gap-1.5 mb-1.5">
+                            <span class="px-2 py-0.5 rounded-lg bg-brand-50 dark:bg-brand-700/30 text-brand-700 dark:text-brand-100 text-[11px] font-bold">
+                              ${escapeHtml(frameBadge)}
+                            </span>
+                            <span class="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-semibold">
+                              ${escapeHtml(b.color)}
+                            </span>
+                          </div>
+                          <div class="text-sm font-semibold text-slate-900 dark:text-white leading-snug">
+                            ${escapeHtml(summarizePosts(b.posts))}
+                          </div>
+                          ${b.note ? `<div class="text-xs text-slate-500 dark:text-slate-400 mt-1">${escapeHtml(b.note)}</div>` : ''}
+                        </div>
+                      </div>
+
+                      <div class="flex items-center justify-between gap-2 mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-700">
+                        <div class="flex items-center gap-1.5">
+                          <button type="button" data-dec-block="${b.id}" aria-label="Уменьшить количество" class="dec-block-btn w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200">
+                            ${ICONS.minus}
+                          </button>
+                          <span class="min-w-[44px] text-center text-xs font-bold text-slate-900 dark:text-white">${b.qty} шт.</span>
+                          <button type="button" data-inc-block="${b.id}" aria-label="Увеличить количество" class="inc-block-btn w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200">
+                            ${ICONS.plusSm}
+                          </button>
+                        </div>
+
+                        <div class="flex items-center gap-1.5">
+                          <button type="button" data-edit-block="${b.id}" class="edit-block-btn h-8 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1">
+                            ${ICONS.edit}
+                            <span>Изменить</span>
+                          </button>
+                          <button type="button" data-del-block="${b.id}" aria-label="Удалить блок" class="del-block-btn w-8 h-8 rounded-lg bg-red-50 dark:bg-red-900/30 flex items-center justify-center text-red-600 dark:text-red-400">
+                            ${ICONS.trash}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+        `;
+
+        document.getElementById('btn-add-block').addEventListener('click', () => openBlockModal(null));
+
+        document.querySelectorAll('.inc-block-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const b = room.blocks.find(item => item.id === btn.dataset.incBlock);
+            if (b) {
+              b.qty = (Number(b.qty) || 1) + 1;
+              saveData();
+              render();
+            }
+          });
+        });
+
+        document.querySelectorAll('.dec-block-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const b = room.blocks.find(item => item.id === btn.dataset.decBlock);
+            if (b && b.qty > 1) {
+              b.qty -= 1;
+              saveData();
+              render();
+            }
+          });
+        });
+
+        document.querySelectorAll('.edit-block-btn').forEach(btn => {
+          btn.addEventListener('click', () => openBlockModal(btn.dataset.editBlock));
+        });
+
+        document.querySelectorAll('.del-block-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            openConfirmModal(
+              'Удалить блок?',
+              'Выбранный блок механизмов будет удалён из помещения.',
+              () => {
+                room.blocks = room.blocks.filter(item => item.id !== btn.dataset.delBlock);
+                saveData();
+                render();
+                showToast('Блок удалён');
+              }
+            );
+          });
+        });
+      }
+
+      /* =========================================================
+         ЭКРАН 4: ИТОГОВАЯ СПЕЦИФИКАЦИЯ
+      ========================================================= */
+      function renderSummaryView() {
+        const project = getCurrentProject();
+        if (!project) {
+          state.view = 'projects';
+          render();
+          return;
+        }
+
+        const spec = calculateSpecification(project);
+        const todayStr = new Date().toLocaleDateString('ru-RU');
+        const main = document.getElementById('app-main');
+
+        main.innerHTML = `
+          <div class="space-y-3">
+
+            <!-- Шапка для печати (видна только при печати / PDF) -->
+            <div class="hidden print-only mb-4 pb-3 border-b-2 border-slate-800">
+              <div class="text-xs font-bold uppercase tracking-wider text-slate-600">NOVERA — Расчёт чистовой фурнитуры</div>
+              <h1 class="text-xl font-bold mt-0.5">Спецификация электрофурнитуры</h1>
+              <div class="text-sm mt-1">Объект: <strong>${escapeHtml(project.name)}</strong></div>
+              ${project.series ? `<div class="text-sm">Серия: ${escapeHtml(project.series)}</div>` : ''}
+              <div class="text-sm">Дата формирования: ${todayStr}</div>
+            </div>
+
+            <!-- Кнопки экспорта -->
+            <div class="no-print grid grid-cols-3 gap-2">
+              <button id="btn-export-copy" class="min-h-[46px] px-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold flex flex-col items-center justify-center gap-1 shadow-sm">
+                ${ICONS.copy}
+                <span>Скопировать</span>
+              </button>
+              <button id="btn-export-csv" class="min-h-[46px] px-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex flex-col items-center justify-center gap-1 shadow-sm">
+                ${ICONS.download}
+                <span>Excel (CSV)</span>
+              </button>
+              <button id="btn-export-print" class="min-h-[46px] px-2 rounded-xl bg-slate-800 dark:bg-slate-700 hover:bg-slate-900 text-white text-xs font-semibold flex flex-col items-center justify-center gap-1 shadow-sm">
+                ${ICONS.print}
+                <span>Печать / PDF</span>
+              </button>
+            </div>
+
+            <!-- Переключатель вида -->
+            <div class="no-print grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-200 dark:bg-slate-800">
+              <button id="mode-total" class="min-h-[40px] rounded-lg text-xs font-semibold transition-colors ${state.summaryMode === 'total' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'}">
+                Общий список
+              </button>
+              <button id="mode-room" class="min-h-[40px] rounded-lg text-xs font-semibold transition-colors ${state.summaryMode === 'byRoom' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400'}">
+                По помещениям
+              </button>
+            </div>
+
+            ${state.summaryMode === 'total' ? renderTotalSpecHtml(spec) : renderByRoomSpecHtml(project)}
+
+          </div>
+        `;
+
+        document.getElementById('btn-export-copy').addEventListener('click', copySpecificationText);
+        document.getElementById('btn-export-csv').addEventListener('click', downloadCsvSpec);
+        document.getElementById('btn-export-print').addEventListener('click', printSpec);
+
+        document.getElementById('mode-total').addEventListener('click', () => {
+          state.summaryMode = 'total';
+          render();
+        });
+        document.getElementById('mode-room').addEventListener('click', () => {
+          state.summaryMode = 'byRoom';
+          render();
+        });
+      }
+
+      function renderTotalSpecHtml(spec) {
+        if (spec.length === 0) {
+          return `
+            <div class="text-center py-12 px-4 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700">
+              <p class="text-base font-semibold mb-1">Пока нечего считать</p>
+              <p class="text-sm text-slate-500 dark:text-slate-400">Добавьте помещения и блоки фурнитуры, чтобы сформировать спецификацию.</p>
+            </div>
+          `;
+        }
+
+        return spec.map(group => `
+          <div class="print-break-inside bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden shadow-sm">
+            <div class="px-4 py-2.5 bg-slate-100 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+              <span class="font-bold text-sm text-slate-900 dark:text-white">Цвет: ${escapeHtml(group.color)}</span>
+            </div>
+
+            <div class="p-3 space-y-4">
+              ${group.mechanisms.length > 0 ? `
+                <div>
+                  <div class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Механизмы</div>
+                  <table class="w-full text-sm">
+                    <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
+                      ${group.mechanisms.map(m => `
+                        <tr>
+                          <td class="py-2 pr-2 text-slate-800 dark:text-slate-100">${escapeHtml(m.name)}</td>
+                          <td class="py-2 pl-2 text-right font-bold whitespace-nowrap text-slate-900 dark:text-white">${m.qty} шт.</td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              ` : ''}
+
+              ${group.frames.length > 0 ? `
+                <div>
+                  <div class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Рамки</div>
+                  <table class="w-full text-sm">
+                    <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
+                      ${group.frames.map(f => `
+                        <tr>
+                          <td class="py-2 pr-2 text-slate-800 dark:text-slate-100">${escapeHtml(f.name)}</td>
+                          <td class="py-2 pl-2 text-right font-bold whitespace-nowrap text-slate-900 dark:text-white">${f.qty} шт.</td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              ` : ''}
+            </div>
+          </div>
+        `).join('');
+      }
+
+      function renderByRoomSpecHtml(project) {
+        if (project.rooms.length === 0) {
+          return `
+            <div class="text-center py-12 px-4 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700">
+              <p class="text-base font-semibold mb-1">Помещения не добавлены</p>
+            </div>
+          `;
+        }
+
+        return project.rooms.map(room => `
+          <div class="print-break-inside bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden shadow-sm">
+            <div class="px-4 py-2.5 bg-slate-100 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-700 font-bold text-sm">
+              ${escapeHtml(room.name)}
+            </div>
+            <div class="p-3">
+              ${room.blocks.length === 0 ? `
+                <div class="text-xs text-slate-500 dark:text-slate-400">Блоков нет</div>
+              ` : `
+                <div class="divide-y divide-slate-100 dark:divide-slate-700">
+                  ${room.blocks.map(b => {
+                    const postCount = b.posts.length;
+                    const frameText = b.needsFrame === false
+                      ? 'без рамки'
+                      : (postCount >= 2 && b.orientation === 'vertical' ? `рамка ${postCount}-пост. верт.` : `рамка ${postCount}-пост.`);
+                    return `
+                      <div class="py-2 first:pt-0 last:pb-0">
+                        <div class="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 mb-0.5">
+                          <span>${escapeHtml(b.color)} · ${frameText}${b.note ? ' · ' + escapeHtml(b.note) : ''}</span>
+                          <span class="font-bold text-slate-900 dark:text-white">× ${b.qty}</span>
+                        </div>
+                        <div class="text-sm font-medium text-slate-800 dark:text-slate-100">
+                          ${escapeHtml(summarizePosts(b.posts))}
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              `}
+            </div>
+          </div>
+        `).join('');
+      }
+
+      /* =========================================================
+         ГЛАВНАЯ ФУНКЦИЯ ОТРИСОВКИ И ЗАПУСК
+      ========================================================= */
+      function render() {
+        renderHeader();
+        renderBottomNav();
+        if (state.view === 'projects') {
+          renderProjectsView();
+        } else if (state.view === 'rooms') {
+          renderRoomsView();
+        } else if (state.view === 'room') {
+          renderRoomView();
+        } else if (state.view === 'summary') {
+          renderSummaryView();
+        }
+      }
+
+      initTheme();
+      loadData();
+      render();
+    })();
+  </script>
+</body>
+</html>
