@@ -50,7 +50,7 @@
     /* Плавное появление и скрытие модальных окон и нижних шторок */
     .modal-backdrop {
       opacity: 0;
-      transition: opacity 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+      transition: opacity 0.45s ease;
       will-change: opacity;
     }
     .modal-backdrop.is-open {
@@ -58,8 +58,8 @@
     }
     .modal-sheet {
       transform: translateY(100%);
-      opacity: 0.92;
-      transition: transform 0.38s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.32s ease;
+      opacity: 0;
+      transition: transform 0.52s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.45s ease;
       will-change: transform, opacity;
     }
     .modal-backdrop.is-open .modal-sheet {
@@ -68,7 +68,7 @@
     }
     @media (min-width: 640px) {
       .modal-sheet {
-        transform: translateY(20px) scale(0.97);
+        transform: translateY(32px) scale(0.96);
         opacity: 0;
       }
       .modal-backdrop.is-open .modal-sheet {
@@ -707,7 +707,7 @@
         backdrop.classList.remove('is-open');
         modalCloseTimer = setTimeout(() => {
           root.innerHTML = '';
-        }, 320);
+        }, 520);
       }
 
       function openModal(innerHtml) {
@@ -716,7 +716,7 @@
         clearTimeout(modalCloseTimer);
 
         root.innerHTML = `
-          <div id="modal-backdrop" class="modal-backdrop fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-[1px] flex items-end sm:items-center justify-center">
+          <div id="modal-backdrop" class="modal-backdrop fixed inset-0 z-40 bg-slate-950/60 flex items-end sm:items-center justify-center">
             <div class="modal-sheet w-full max-w-[480px] max-h-[92vh] bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden border-t sm:border border-slate-200 dark:border-slate-800">
               ${innerHtml}
             </div>
@@ -727,6 +727,9 @@
         backdrop.addEventListener('click', (e) => {
           if (e.target.id === 'modal-backdrop') closeModal();
         });
+
+        // Принудительно фиксируем начальное положение до запуска перехода
+        void backdrop.offsetHeight;
 
         requestAnimationFrame(() => {
           requestAnimationFrame(() => {
